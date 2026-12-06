@@ -1,3 +1,4 @@
+
 -- ════════════════════════════════════════════════════════════════════
 -- Everything on the public website is editable by the owner in /admin:
 -- business details, tours (prices, photos, places, itinerary), cars,
@@ -28,14 +29,22 @@ create table public.site_settings (
   updated_at        timestamptz not null default now()
 );
 
-insert into public.site_settings (business_name, tagline, phone, email, address, founder_name, about)
+insert into public.site_settings (
+  business_name,
+  tagline,
+  phone,
+  email,
+  address,
+  founder_name,
+  about
+)
 values (
   'Travel In Himachal',
   'Tours and cabs across Himachal Pradesh',
-  '+917876846613',
+  '+918628034418',
   'support@travelinhimachal.co.in',
   'Himachal Pradesh, India',
-  'Lakshay Kashyap',
+  'Hitesh Thakur',
   'Travelling is not just about reaching a destination, but about everything that happens along the way — winding mountain roads, peaceful valleys, snow-covered peaks and the warmth of local people. We plan tours and rides that are comfortable and dependable, so you spend less time worrying about the journey and more time enjoying the mountains.'
 );
 
@@ -74,7 +83,7 @@ create table public.publish_state (
   id                     boolean primary key default true check (id),
   content_changed_at     timestamptz,
   last_publish_at        timestamptz,
-  last_publish_by        uuid references auth.users (id) on delete set null
+  last_publish_by       uuid references auth.users (id) on delete set null
 );
 insert into public.publish_state (id) values (true);
 

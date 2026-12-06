@@ -71,3 +71,10 @@ import_map = "./functions/invite-staff/deno.json"
 enabled = true
 verify_jwt = false  # called by the database with a shared secret header, not a user login
 import_map = "./functions/notify/deno.json"
+
+
+
+[functions.ai-travel-assistant]
+enabled = true
+verify_jwt = true
+import_map = "./functions/ai-travel-assistant/deno.json"
