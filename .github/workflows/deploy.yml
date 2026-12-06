@@ -34,9 +34,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: v2.stable
 
       - name: Apply database migrations
         run: supabase db push --include-all --db-url "$DB_URL"
