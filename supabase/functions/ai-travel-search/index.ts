@@ -2,8 +2,35 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const legacyAnonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
+const legacyServiceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+
+function readKeyMap(name: string): Record<string, string> {
+  try {
+    const value = JSON.parse(Deno.env.get(name) || "{}");
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? value as Record<string, string>
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+const publishableKeys = readKeyMap("SUPABASE_PUBLISHABLE_KEYS");
+const secretKeys = readKeyMap("SUPABASE_SECRET_KEYS");
+const acceptedPublishableKeys = new Set([
+  ...Object.values(publishableKeys),
+  legacyAnonKey,
+].filter((key): key is string => typeof key === "string" && key.length > 0));
+
+const SUPABASE_ANON_KEY =
+  publishableKeys.default ||
+  Object.values(publishableKeys)[0] ||
+  legacyAnonKey;
+const SUPABASE_SERVICE_ROLE_KEY =
+  secretKeys.default ||
+  Object.values(secretKeys)[0] ||
+  legacyServiceRoleKey;
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-3.1-flash-lite";
 const TURNSTILE_SECRET_KEY = Deno.env.get("TURNSTILE_SECRET_KEY")!;
@@ -258,7 +285,7 @@ Deno.serve(async (request) => {
     return json({ error: "Origin not allowed" }, 403);
   }
 
-  if (request.headers.get("apikey") !== SUPABASE_ANON_KEY) {
+  if (!acceptedPublishableKeys.has(request.headers.get("apikey") || "")) {
     return json({ error: "Invalid API key" }, 401, origin);
   }
 

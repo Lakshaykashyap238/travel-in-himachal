@@ -486,7 +486,6 @@ export default function TravelAssistant({
             method: 'POST',
             headers: {
               apikey: anonKey,
-              Authorization: `Bearer ${anonKey}`,
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
@@ -775,7 +774,6 @@ export default function TravelAssistant({
           method: 'POST',
           headers: {
             apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
