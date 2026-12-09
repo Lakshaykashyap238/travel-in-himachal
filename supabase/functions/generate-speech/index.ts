@@ -2,7 +2,23 @@
 const env = (name: string) => Deno.env.get(name) ?? '';
 
 const SUPABASE_URL = env('SUPABASE_URL');
-const SUPABASE_SERVICE_ROLE_KEY = env('SUPABASE_SERVICE_ROLE_KEY');
+const legacyServiceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY');
+let secretKeys: Record<string, string> = {};
+
+try {
+  const value = JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}');
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    secretKeys = value as Record<string, string>;
+  }
+} catch {
+  // Fall back to the legacy service-role key when available.
+}
+
+const SUPABASE_SERVICE_ROLE_KEY =
+  secretKeys.default ||
+  Object.values(secretKeys)[0] ||
+  legacyServiceRoleKey;
+
 const GEMINI_API_KEY = env('GEMINI_API_KEY');
 
 const GEMINI_TTS_MODEL =
@@ -16,7 +32,7 @@ const allowedOrigins = env('ALLOWED_ORIGINS')
   .filter(Boolean);
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-  throw new Error('Missing Supabase service configuration');
+  throw new Error('Missing Supabase URL or secret key (SUPABASE_SECRET_KEYS)');
 }
 
 if (!GEMINI_API_KEY) {
