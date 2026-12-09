@@ -19,15 +19,7 @@ interface SearchRecommendation {
   bestTime: string | null;
   visitDuration: string | null;
   imagePath: string | null;
-  destinationImagePath: string | null;
   reason: string;
-  externalPhoto: {
-    url: string;
-    photographer: string;
-    photographerUrl: string;
-    unsplashUrl: string;
-    photoDate: string | null;
-  } | null;
 }
 
 interface SearchResponse {
@@ -563,23 +555,9 @@ export default function SmartSearch({
                 supabaseUrl,
               );
 
-              const destinationImage = getImageUrl(
-                item.destinationImagePath,
-                supabaseUrl,
-              );
-
-              const externalImage = item.externalPhoto?.url || null;
-
-              // Prefer the automatically fetched online photo, then fall back
-              // to the place and destination images stored in the catalogue.
-              const imageCandidates = [
-                externalImage,
-                catalogueImage,
-                destinationImage,
-              ].filter((value): value is string => Boolean(value));
-
-              const imageUrl = imageCandidates[0] || null;
-              const isExternalImage = imageUrl === externalImage && Boolean(externalImage);
+              // Use only this attraction's own catalogue image. Never borrow
+              // a destination-wide photo or an unverified external result.
+              const imageUrl = catalogueImage;
 
               return (
                 <article
@@ -595,15 +573,7 @@ export default function SmartSearch({
                         referrerPolicy="no-referrer"
                         onError={(event) => {
                           const image = event.currentTarget;
-                          const currentIndex = Number(image.dataset.fallbackIndex || '0');
-                          const nextIndex = currentIndex + 1;
-
-                          if (nextIndex < imageCandidates.length) {
-                            image.dataset.fallbackIndex = String(nextIndex);
-                            image.src = imageCandidates[nextIndex];
-                          } else {
-                            image.style.display = 'none';
-                          }
+                          image.style.display = 'none';
                         }}
                         className="h-full w-full object-cover"
                       />
@@ -672,30 +642,6 @@ export default function SmartSearch({
                       </a>
                     )}
 
-                    {isExternalImage && item.externalPhoto && (
-                      <div className="mt-3 border-t border-black/10 pt-2">
-                        <p className="text-[11px] leading-relaxed text-stone">
-                          Photo by{' '}
-                          <a
-                            href={item.externalPhoto.photographerUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-medium text-brand hover:underline"
-                          >
-                            {item.externalPhoto.photographer}
-                          </a>
-                          {' '}on{' '}
-                          <a
-                            href={item.externalPhoto.unsplashUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-medium text-brand hover:underline"
-                          >
-                            Unsplash
-                          </a>
-                        </p>
-                      </div>
-                    )}
                   </div>
                 </article>
               );
