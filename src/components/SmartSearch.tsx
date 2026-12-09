@@ -578,18 +578,6 @@ export default function SmartSearch({
                       <div className="h-full w-full bg-gradient-to-br from-stone/10 via-white to-brand/10" />
                     )}
 
-                    {imageUrl && item.externalPhoto?.sourcePageUrl && (
-                      <a
-                        data-photo-credit
-                        href={item.externalPhoto.sourcePageUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="absolute bottom-3 right-3 rounded-md bg-black/65 px-2 py-1 text-[10px] font-medium text-white underline underline-offset-2"
-                      >
-                        View image source
-                      </a>
-                    )}
-
                     <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-ink shadow">
                       {categoryLabels[item.category] ?? 'Attraction'}
                     </span>
