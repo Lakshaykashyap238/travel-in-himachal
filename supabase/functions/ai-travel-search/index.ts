@@ -90,79 +90,6 @@ async function verifyTurnstile(token: string, ip: string, allowedHosts: string[]
     allowedHosts.includes(result.hostname);
 }
 
-const UNSPLASH_ACCESS_KEY = Deno.env.get("UNSPLASH_ACCESS_KEY") || "";
-
-async function getPhoto(placeName: string, destinationName: string) {
-  if (!UNSPLASH_ACCESS_KEY) {
-    console.error("UNSPLASH_ACCESS_KEY is not configured.");
-    return null;
-  }
-
-  try {
-    const search = [placeName, destinationName, "Himachal Pradesh"].filter(Boolean).join(" ");
-    const params = new URLSearchParams({
-      query: search,
-      page: "1",
-      per_page: "10",
-      order_by: "latest",
-      orientation: "landscape",
-    });
-
-    const response = await fetch(
-      `https://api.unsplash.com/search/photos?${params.toString()}`,
-      {
-        headers: {
-          Authorization: `Client-ID ${UNSPLASH_ACCESS_KEY}`,
-          "Accept-Version": "v1",
-        },
-        signal: AbortSignal.timeout(10000),
-      },
-    );
-
-    if (!response.ok) {
-      console.error("Unsplash photo search failed:", response.status);
-      return null;
-    }
-
-    const result = await response.json();
-    const photos = Array.isArray(result.results) ? result.results : [];
-
-    // Prefer photos added to Unsplash during 2025 or later. If none are
-    // available for a specific attraction, use the newest relevant result.
-    const recentPhotos = photos.filter((photo: { created_at?: string }) =>
-      typeof photo.created_at === "string" &&
-      new Date(photo.created_at).getUTCFullYear() >= 2025
-    );
-    const photo = recentPhotos[0] || photos[0];
-
-    if (!photo?.urls?.regular || !photo?.user?.name) return null;
-
-    const withReferral = (value: string) => {
-      try {
-        const url = new URL(value);
-        url.searchParams.set("utm_source", "travel_in_himachal");
-        url.searchParams.set("utm_medium", "referral");
-        return url.toString();
-      } catch {
-        return value;
-      }
-    };
-
-    return {
-      url: photo.urls.regular,
-      photographer: photo.user.name,
-      photographerUrl: photo.user.links?.html
-        ? withReferral(photo.user.links.html)
-        : "https://unsplash.com/?utm_source=travel_in_himachal&utm_medium=referral",
-      unsplashUrl: "https://unsplash.com/?utm_source=travel_in_himachal&utm_medium=referral",
-      photoDate: photo.created_at || null,
-    };
-  } catch (error) {
-    console.error("Unsplash photo lookup error:", error);
-    return null;
-  }
-}
-
 interface SearchRecommendation {
   id: string;
   name: string;
@@ -175,7 +102,6 @@ interface SearchRecommendation {
   bestTime: string | null;
   visitDuration: string | null;
   imagePath: string | null;
-  destinationImagePath: string | null;
   reason: string;
 }
 
@@ -423,8 +349,6 @@ Deno.serve(async (request) => {
       ...place,
       destination_name: destinationMap.get(place.destination_id)?.name || "",
       destination_slug: destinationMap.get(place.destination_id)?.slug || "",
-      destination_image_path:
-        destinationMap.get(place.destination_id)?.image_path || null,
     }));
 
     const aiResult = await generateRecommendations(
@@ -464,7 +388,6 @@ Deno.serve(async (request) => {
               bestTime: place.best_time,
               visitDuration: place.visit_duration,
               imagePath: place.image_path,
-              destinationImagePath: place.destination_image_path,
               reason: typeof item.reason === "string"
                 ? item.reason.slice(0, 500)
                 : "",
@@ -472,27 +395,14 @@ Deno.serve(async (request) => {
           })
       : [];
 
-    // Always fetch an online photo as a fallback. Catalogue paths can exist
-    // in the database while the underlying image is missing or inaccessible.
-    const photos = await Promise.all(
-      recommendations.map(async (place) => ({
-        id: place.id,
-        photo: await getPhoto(place.name, place.destination),
-      })),
-    );
-
-    const photoMap = new Map(photos.map((item) => [item.id, item.photo]));
-
-    const results = recommendations.map((place) => ({
-      ...place,
-      externalPhoto: photoMap.get(place.id) || null,
-    }));
+    // Return only verified, place-specific catalogue image paths.
+    // No broad Unsplash search or destination-level image fallback.
 
     return json({
       intro: typeof aiResult.intro === "string"
         ? aiResult.intro.slice(0, 1200)
         : "Here are some places to explore in Himachal Pradesh.",
-      recommendations: results,
+      recommendations,
       followUpSuggestions: Array.isArray(aiResult.followUpSuggestions)
         ? aiResult.followUpSuggestions
             .filter((item: unknown) => typeof item === "string")
