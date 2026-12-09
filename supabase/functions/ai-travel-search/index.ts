@@ -185,6 +185,8 @@ Required JSON format:
 }
 
 Return at most 8 recommendations.
+Available places catalogue (JSON):
+${JSON.stringify(catalogue)}
 `;
 
   const contents = [
