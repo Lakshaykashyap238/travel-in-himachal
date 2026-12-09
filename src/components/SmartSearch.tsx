@@ -299,7 +299,6 @@ export default function SmartSearch({
           headers: {
             'Content-Type': 'application/json',
             apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
           },
           body: JSON.stringify({
             message,
