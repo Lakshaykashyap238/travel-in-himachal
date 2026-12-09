@@ -112,7 +112,7 @@ jobs:
         shell: bash
         run: |
           mapfile -t test_files < <(
-            find . -type f \\( -name '*_test.ts' -o -name '*.test.ts' \\) \\
+            find . -type f \( -name '*_test.ts' -o -name '*.test.ts' \) \
               -not -path './node_modules/*' | sort
           )
 
