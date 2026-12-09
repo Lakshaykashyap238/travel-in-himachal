@@ -90,123 +90,83 @@ async function verifyTurnstile(token: string, ip: string, allowedHosts: string[]
     allowedHosts.includes(result.hostname);
 }
 
-const UNSPLASH_ACCESS_KEY = Deno.env.get("UNSPLASH_ACCESS_KEY") || "";
+const PARALLEL_API_KEY = Deno.env.get("PARALLEL_API_KEY") || "";
 
-interface UnsplashPhoto {
-  alt_description?: string | null;
-  description?: string | null;
-  tags?: Array<{ title?: string }>;
-  location?: {
-    name?: string | null;
-    city?: string | null;
-    country?: string | null;
-  };
-  urls?: { regular?: string };
-  user?: {
-    name?: string;
-    links?: { html?: string };
-  };
+interface ParallelImageResult {
+  title?: string;
+  image_url?: string;
+  source_page_url?: string;
+  width?: number;
+  height?: number;
 }
 
 async function getPhoto(placeName: string, destinationName: string, category: string) {
-  if (!UNSPLASH_ACCESS_KEY) {
-    console.error("UNSPLASH_ACCESS_KEY is not configured.");
+  if (!PARALLEL_API_KEY) {
+    console.error("PARALLEL_API_KEY is not configured.");
     return null;
   }
 
   try {
-    const searchTerms = [
-      placeName,
-      destinationName,
-      category,
-      "Himachal Pradesh",
-    ].filter((value, index, values) =>
-      Boolean(value) && values.findIndex((item) =>
-        item.toLowerCase() === value.toLowerCase()
-      ) === index
-    );
-
-    const params = new URLSearchParams({
-      query: searchTerms.join(" "),
-      page: "1",
-      per_page: "10",
-      order_by: "relevant",
-      orientation: "landscape",
+    const response = await fetch("https://api.parallel.ai/v1/images/search", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": PARALLEL_API_KEY,
+      },
+      body: JSON.stringify({
+        mode: "advanced",
+        search_queries: [
+          placeName,
+          `${placeName} ${destinationName}`,
+          `${placeName} ${destinationName} Himachal Pradesh`,
+        ],
+        objective: `Find authentic photographs of the exact attraction "${placeName}" in "${destinationName}", Himachal Pradesh, India. The photo should show this named place itself. Do not return a different attraction, a generic mountain landscape, or a photo from another Himachal destination. Prefer genuine real-world photographs over illustrations, maps, collages, or promotional graphics.`,
+        advanced_settings: {
+          location: "in",
+          max_results: 10,
+        },
+      }),
+      signal: AbortSignal.timeout(15000),
     });
 
-    const response = await fetch(
-      `https://api.unsplash.com/search/photos?${params.toString()}`,
-      {
-        headers: {
-          Authorization: `Client-ID ${UNSPLASH_ACCESS_KEY}`,
-          "Accept-Version": "v1",
-        },
-        signal: AbortSignal.timeout(10000),
-      },
-    );
-
     if (!response.ok) {
-      console.error("Unsplash photo search failed:", response.status);
+      console.error("Parallel image search failed:", response.status);
       return null;
     }
 
     const result = await response.json();
-    const photos: UnsplashPhoto[] = Array.isArray(result.results)
+    const images: ParallelImageResult[] = Array.isArray(result.results)
       ? result.results
       : [];
 
-    if (!photos.length) return null;
+    // Keep Parallel's relevance ranking and select the first usable landscape image.
+    const image = images.find((item) => {
+      if (
+        typeof item.image_url !== "string" ||
+        !item.image_url.startsWith("https://") ||
+        typeof item.source_page_url !== "string" ||
+        !item.source_page_url.startsWith("https://")
+      ) return false;
 
-    // Keep Unsplash's relevance order, but promote results whose searchable
-    // metadata explicitly names the attraction or its destination.
-    const placeWords = placeName.toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((word) => word.length > 2);
-    const destinationWords = destinationName.toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((word) => word.length > 2);
+      if (typeof item.width === "number" && item.width < 600) return false;
+      if (
+        typeof item.width === "number" &&
+        typeof item.height === "number" &&
+        item.width / item.height < 1.15
+      ) return false;
 
-    const scorePhoto = (photo: UnsplashPhoto) => {
-      const metadata = [
-        photo.alt_description,
-        photo.description,
-        ...(photo.tags || []).map((tag) => tag.title || ""),
-        photo.location?.name,
-        photo.location?.city,
-        photo.location?.country,
-      ].filter(Boolean).join(" ").toLowerCase();
+      return true;
+    });
 
-      const placeScore = placeWords.filter((word) => metadata.includes(word)).length * 5;
-      const destinationScore = destinationWords.filter((word) => metadata.includes(word)).length * 2;
-      return placeScore + destinationScore;
-    };
-
-    const photo = [...photos].sort((a, b) => scorePhoto(b) - scorePhoto(a))[0];
-
-    if (!photo?.urls?.regular || !photo.user?.name) return null;
-
-    const withReferral = (value: string) => {
-      try {
-        const url = new URL(value);
-        url.searchParams.set("utm_source", "travel_in_himachal");
-        url.searchParams.set("utm_medium", "referral");
-        return url.toString();
-      } catch {
-        return value;
-      }
-    };
+    if (!image?.image_url || !image.source_page_url) return null;
 
     return {
-      url: photo.urls.regular,
-      photographer: photo.user.name,
-      photographerUrl: photo.user.links?.html
-        ? withReferral(photo.user.links.html)
-        : "https://unsplash.com/?utm_source=travel_in_himachal&utm_medium=referral",
-      unsplashUrl: "https://unsplash.com/?utm_source=travel_in_himachal&utm_medium=referral",
-      photoDescription: photo.alt_description || photo.description || null,
+      url: image.image_url,
+      title: image.title || `${placeName}, ${destinationName}`,
+      sourcePageUrl: image.source_page_url,
     };
   } catch (error) {
-    console.error("Unsplash photo lookup error:", error);
+    console.error("Parallel image lookup error:", error);
     return null;
   }
 }
@@ -225,10 +185,8 @@ interface SearchRecommendation {
   imagePath: string | null;
   externalPhoto: {
     url: string;
-    photographer: string;
-    photographerUrl: string;
-    unsplashUrl: string;
-    photoDescription: string | null;
+    title: string;
+    sourcePageUrl: string;
   } | null;
   reason: string;
 }
