@@ -565,11 +565,14 @@ export default function SmartSearch({
                         referrerPolicy="no-referrer"
                         onError={(event) => {
                           const image = event.currentTarget;
-                          if (item.externalPhoto?.url && catalogueImage && image.src !== catalogueImage) {
+                          if (item.externalPhoto?.url && catalogueImage && !image.dataset.catalogueFallback) {
+                            image.dataset.catalogueFallback = 'true';
                             image.src = catalogueImage;
                           } else {
                             image.style.display = 'none';
                           }
+                          const credit = image.parentElement?.querySelector<HTMLElement>('[data-photo-credit]');
+                          if (credit) credit.style.display = 'none';
                         }}
                         className="h-full w-full object-cover"
                       />
@@ -578,7 +581,7 @@ export default function SmartSearch({
                     )}
 
                     {imageUrl && item.externalPhoto && (
-                      <span className="absolute bottom-3 right-3 rounded-md bg-black/65 px-2 py-1 text-[10px] font-medium text-white">
+                      <span data-photo-credit className="absolute bottom-3 right-3 rounded-md bg-black/65 px-2 py-1 text-[10px] font-medium text-white">
                         Photo by{" "}
                         <a href={item.externalPhoto.photographerUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">
                           {item.externalPhoto.photographer}
