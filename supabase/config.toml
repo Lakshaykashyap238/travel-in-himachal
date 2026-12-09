@@ -78,3 +78,12 @@ import_map = "./functions/notify/deno.json"
 enabled = true
 verify_jwt = true
 import_map = "./functions/ai-travel-assistant/deno.json"
+
+
+[functions.ai-travel-search]
+enabled = true
+verify_jwt = false
+
+[functions.generate-speech]
+enabled = true
+verify_jwt = false

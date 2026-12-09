@@ -92,7 +92,38 @@ export interface DestinationRow {
   is_active: boolean;
   sort_order: number;
 }
+export type AttractionCategory =
+  | 'viewpoint'
+  | 'temple'
+  | 'waterfall'
+  | 'lake'
+  | 'trek'
+  | 'monastery'
+  | 'heritage'
+  | 'adventure'
+  | 'wildlife'
+  | 'town'
+  | 'other';
 
+export interface AttractionRow {
+  id: string;
+  destination_id: string;
+  name: string;
+  slug: string;
+  category: AttractionCategory;
+  summary: string | null;
+  description: string | null;
+  image_path: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  best_time: string | null;
+  visit_duration: string | null;
+  tags: string[];
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
 export interface SettingsRow {
   business_name: string;
   tagline: string | null;

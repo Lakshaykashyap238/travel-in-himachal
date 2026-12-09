@@ -1,8 +1,9 @@
+
 name: CI
 
 on:
   pull_request:
-  workflow_call:   # reused by deploy.yml before every production deploy
+  workflow_call:
 
 permissions:
   contents: read
@@ -16,14 +17,19 @@ jobs:
     name: Website — type check & build
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
     steps:
       - uses: actions/checkout@v5
+
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
+
       - run: npm ci
+
       - run: npx astro check
+
       - run: npm run build
         env:
           PUBLIC_SITE_URL: https://example.invalid
@@ -32,6 +38,7 @@ jobs:
     name: Database — security & booking tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
     services:
       postgres:
         image: postgres:17
@@ -39,14 +46,21 @@ jobs:
           POSTGRES_PASSWORD: postgres
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v5
+
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
+
       - run: npm ci
+
       - run: npm run test:db
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
@@ -55,16 +69,32 @@ jobs:
     name: Edge Function ${{ matrix.fn }} — type check & tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
     strategy:
+      fail-fast: false
       matrix:
-        fn: [create-booking, publish-site, notify, invite-staff]
+        fn:
+          - create-booking
+          - publish-site
+          - notify
+          - invite-staff
+          - ai-travel-assistant
+          - ai-travel-search
+          - generate-speech
+
     defaults:
       run:
         working-directory: supabase/functions/${{ matrix.fn }}
+
     steps:
       - uses: actions/checkout@v5
+
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check index.ts handler.ts
-      - run: deno test
+
+      - name: Type check Edge Function
+        run: deno check index.ts
+
+      - name: Run Edge Function tests
+        run: deno test

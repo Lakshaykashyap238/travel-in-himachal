@@ -1,3 +1,4 @@
+
 ---
 import CatalogueImage from '@/components/CatalogueImage.astro';
 import Base from '@/layouts/Base.astro';
@@ -7,54 +8,116 @@ import Preloader from '@/components/Preloader.astro';
 import ReviewsSlider from '@/components/ReviewsSlider.astro';
 import WhyChooseUs from '@/components/WhyChooseUs.astro';
 import TourCard from '@/components/TourCard.astro';
+import SmartSearch from '@/components/SmartSearch';
 import { getCatalogue, resolveImage } from '@/lib/catalogue';
 
 const { settings, tours, destinations, reviews } = await getCatalogue();
+
+const searchQuery = Astro.url.searchParams.get('q')?.trim() ?? '';
 ---
+
 <Base
   autoBooking
   title={settings.business_name}
   description={`${settings.tagline ?? 'Tours and cabs across Himachal Pradesh'}. Book Shimla, Manali, Spiti, Dharamshala, Kasol and more — ${tours.length} tour packages and private cabs.`}
 >
   <Preloader />
-  <HeroSlider />
-  <Marquee />
 
-  <section class="mx-auto max-w-7xl px-4 pt-8 pb-16 sm:pt-10 sm:pb-20" aria-labelledby="tours-heading">
-    <div class="flex flex-col items-center gap-3 text-center">
-      <h2 id="tours-heading" class="display text-[2.25rem] uppercase">Tour packages</h2>
-      <p class="max-w-2xl text-lg text-stone">Each tour comes with a private cab and a driver who knows the hill roads.</p>
-      <a href="/tours" class="font-semibold text-brand underline-offset-4 hover:underline">See all {tours.length} tours</a>
-    </div>
-    <div class="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-      {tours.slice(0, 8).map((t, i) => <TourCard tour={t} eager={i < 4} />)}
-    </div>
-  </section>
+  <SmartSearch
+    client:load
+    initialQuery={searchQuery}
+    supabaseUrl={import.meta.env.PUBLIC_SUPABASE_URL ?? ''}
+    anonKey={import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? ''}
+  />
 
-  <WhyChooseUs travellers={settings.stat_travellers} years={settings.stat_years} destinations={destinations.length} />
+  <div id="home-content" class:list={searchQuery && 'hidden'}>
+    <HeroSlider />
+    <Marquee />
 
+    <section
+      class="mx-auto max-w-7xl px-4 pt-8 pb-16 sm:pt-10 sm:pb-20"
+      aria-labelledby="tours-heading"
+    >
+      <div class="flex flex-col items-center gap-3 text-center">
+        <h2 id="tours-heading" class="display text-[2.25rem] uppercase">
+          Tour packages
+        </h2>
 
+        <p class="max-w-2xl text-lg text-stone">
+          Each tour comes with a private cab and a driver who knows the hill roads.
+        </p>
 
-  <section class="mx-auto max-w-7xl px-4 py-16 sm:py-20" aria-labelledby="dest-heading">
-    <div class="flex flex-col items-center gap-3 text-center">
-      <h2 id="dest-heading" class="display text-[2.25rem] uppercase">Places we cover</h2>
-      <a href="/destinations" class="font-semibold text-brand underline-offset-4 hover:underline">All destinations</a>
-    </div>
-    <div class="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-      {destinations.slice(0, 6).map((d) => {
-        const img = resolveImage(d.image_path);
-        return (
-          <a href={`/destinations/${d.slug}`} class="group relative aspect-[3/4] overflow-hidden rounded-xl bg-night">
-            {img && <CatalogueImage src={img} alt="" widths={[240, 400]} sizes="(min-width: 1024px) 16vw, 50vw" class="h-full w-full object-cover transition duration-700 group-hover:scale-[1.03] motion-reduce:transition-none" />}
-            <span class="absolute inset-0 bg-gradient-to-t from-night/85 to-transparent"></span>
-            <span class="display absolute bottom-3 left-3 right-3 text-lg uppercase leading-tight break-words xl:text-xl text-white">{d.name}</span>
-          </a>
-        );
-      })}
-    </div>
-  </section>
+        <a
+          href="/tours"
+          class="font-semibold text-brand underline-offset-4 hover:underline"
+        >
+          See all {tours.length} tours
+        </a>
+      </div>
 
-  <ReviewsSlider reviews={reviews} googleUrl={settings.google_review_url} />
+      <div class="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+        {tours.slice(0, 8).map((t, i) => (
+          <TourCard tour={t} eager={i < 4} />
+        ))}
+      </div>
+    </section>
 
+    <WhyChooseUs
+      travellers={settings.stat_travellers}
+      years={settings.stat_years}
+      destinations={destinations.length}
+    />
+
+    <section
+      class="mx-auto max-w-7xl px-4 py-16 sm:py-20"
+      aria-labelledby="dest-heading"
+    >
+      <div class="flex flex-col items-center gap-3 text-center">
+        <h2 id="dest-heading" class="display text-[2.25rem] uppercase">
+          Places we cover
+        </h2>
+
+        <a
+          href="/destinations"
+          class="font-semibold text-brand underline-offset-4 hover:underline"
+        >
+          All destinations
+        </a>
+      </div>
+
+      <div class="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        {destinations.slice(0, 6).map((d) => {
+          const img = resolveImage(d.image_path);
+
+          return (
+            <a
+              href={`/destinations/${d.slug}`}
+              class="group relative aspect-[3/4] overflow-hidden rounded-xl bg-night"
+            >
+              {img && (
+                <CatalogueImage
+                  src={img}
+                  alt=""
+                  widths={[240, 400]}
+                  sizes="(min-width: 1024px) 16vw, 50vw"
+                  class="h-full w-full object-cover transition duration-700 group-hover:scale-[1.03] motion-reduce:transition-none"
+                />
+              )}
+
+              <span class="absolute inset-0 bg-gradient-to-t from-night/85 to-transparent"></span>
+
+              <span class="display absolute bottom-3 left-3 right-3 break-words text-lg uppercase leading-tight text-white xl:text-xl">
+                {d.name}
+              </span>
+            </a>
+          );
+        })}
+      </div>
+    </section>
+
+    <ReviewsSlider
+      reviews={reviews}
+      googleUrl={settings.google_review_url}
+    />
+  </div>
 </Base>
-

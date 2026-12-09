@@ -129,41 +129,6 @@ function cleanTextForSpeech(text: string): string {
     .trim();
 }
 
-/**
- * Waits briefly for browser speech voices to become available.
- */
-function getAvailableVoices(): Promise<SpeechSynthesisVoice[]> {
-  const synthesis = window.speechSynthesis;
-  const currentVoices = synthesis.getVoices();
-
-  if (currentVoices.length > 0) {
-    return Promise.resolve(currentVoices);
-  }
-
-  return new Promise((resolve) => {
-    let completed = false;
-
-    const finish = () => {
-      if (completed) return;
-      completed = true;
-
-      window.clearTimeout(timeoutId);
-      synthesis.removeEventListener('voiceschanged', handleVoicesChanged);
-
-      resolve(synthesis.getVoices());
-    };
-
-    const handleVoicesChanged = () => finish();
-
-    const timeoutId = window.setTimeout(finish, 1500);
-
-    synthesis.addEventListener(
-      'voiceschanged',
-      handleVoicesChanged,
-    );
-  });
-}
-
 function SparkleIcon({ size = 22 }: { size?: number }) {
   return (
     <svg
@@ -347,6 +312,7 @@ export default function TravelAssistant({
 
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [voiceError, setVoiceError] = useState('');
 
@@ -359,6 +325,9 @@ export default function TravelAssistant({
   const loadingRef = useRef(false);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const speechRequestRef = useRef(0);
   const configured = Boolean(siteKey && supabaseUrl && anonKey);
 
   const scrollToBottom = useCallback(() => {
@@ -386,9 +355,26 @@ export default function TravelAssistant({
     recognitionRef.current = null;
     setIsListening(false);
 
-    window.speechSynthesis?.cancel();
+    speechRequestRef.current += 1;
+    audioRef.current?.pause();
+    audioRef.current = null;
+
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+
     setIsSpeaking(false);
+    setIsPaused(false);
   }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      speechRequestRef.current += 1;
+      audioRef.current?.pause();
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!configured || !isOpen || !turnstileContainerRef.current) {
@@ -461,13 +447,27 @@ export default function TravelAssistant({
     };
   }, [configured, isOpen, siteKey]);
 
+  const stopSpeaking = useCallback(() => {
+    speechRequestRef.current += 1;
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+      audioRef.current = null;
+    }
+
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+
+    setIsSpeaking(false);
+    setIsPaused(false);
+  }, []);
+
   const speakText = useCallback(
     async (text: string) => {
-      if (!('speechSynthesis' in window)) {
-        setVoiceError('Voice playback is not supported by this browser.');
-        return;
-      }
-
       const speechText = cleanTextForSpeech(text);
 
       if (!speechText) {
@@ -475,66 +475,141 @@ export default function TravelAssistant({
         return;
       }
 
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
+      stopSpeaking();
+      const requestId = speechRequestRef.current;
       setVoiceError('');
 
-      const targetLanguage =
-        language === 'hi'
-          ? 'hi-IN'
-          : language === 'en'
-            ? 'en-IN'
-            : navigator.language || 'en-IN';
-
-      const voices = await getAvailableVoices();
-
-      const languagePrefix = targetLanguage.split('-')[0].toLowerCase();
-
-      const preferredVoice = voices.find(
-        (voice) =>
-          voice.lang.toLowerCase() === targetLanguage.toLowerCase(),
-      ) || voices.find(
-        (voice) =>
-          voice.lang.toLowerCase().startsWith(`${languagePrefix}-`),
-      );
-
-      if (language === 'hi' && !preferredVoice) {
-        setVoiceError(
-          'इस ब्राउज़र में हिन्दी आवाज़ उपलब्ध नहीं है। कृपया Chrome में हिन्दी वॉइस उपलब्ध कराएँ।',
+      try {
+        const response = await fetch(
+          `${supabaseUrl.replace(/\/$/, '')}/functions/v1/generate-speech`,
+          {
+            method: 'POST',
+            headers: {
+              apikey: anonKey,
+              Authorization: `Bearer ${anonKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              text: speechText,
+              language,
+            }),
+            signal: AbortSignal.timeout(45_000),
+          },
         );
-        return;
-      }
 
-      const utterance = new SpeechSynthesisUtterance(speechText);
+        const data: {
+          audioBase64?: string;
+          mimeType?: string;
+          error?: string;
+        } = await response.json().catch(() => ({}));
 
-      utterance.lang = targetLanguage;
-      utterance.rate = 0.95;
-      utterance.pitch = 1;
+        if (!response.ok) {
+          const errors: Record<string, string> = {
+            origin_not_allowed: 'This website domain is not authorised to use voice generation.',
+            rate_limited: 'Voice requests are arriving too quickly. Please wait a moment.',
+            speech_unavailable: 'Natural voice generation is temporarily unavailable. Please try again.',
+            invalid_request: 'This response is too long to read aloud.',
+          };
 
-      if (preferredVoice) {
-        utterance.voice = preferredVoice;
-      }
+          throw new Error(
+            errors[data.error ?? ''] ||
+              'Could not generate the voice. Please try again.',
+          );
+        }
 
-      utterance.onstart = () => {
-        setIsSpeaking(true);
-        setVoiceError('');
-      };
+        if (requestId !== speechRequestRef.current) return;
 
-      utterance.onend = () => setIsSpeaking(false);
+        if (
+          typeof data.audioBase64 !== 'string' ||
+          !data.audioBase64 ||
+          data.audioBase64.length > 12_000_000
+        ) {
+          throw new Error('The voice service returned invalid audio.');
+        }
 
-      utterance.onerror = () => {
+        const binary = window.atob(data.audioBase64);
+        const bytes = new Uint8Array(binary.length);
+
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+
+        const audioBlob = new Blob(
+          [bytes],
+          { type: data.mimeType || 'audio/wav' },
+        );
+
+        const audioUrl = URL.createObjectURL(audioBlob);
+        audioUrlRef.current = audioUrl;
+
+        const audio = new Audio(audioUrl);
+        audioRef.current = audio;
+        audio.preload = 'auto';
+
+        audio.onplay = () => {
+          if (requestId === speechRequestRef.current) {
+            setIsSpeaking(true);
+            setIsPaused(false);
+            setVoiceError('');
+          }
+        };
+
+        audio.onpause = () => {
+          if (requestId === speechRequestRef.current && !audio.ended) {
+            setIsPaused(true);
+          }
+        };
+
+        audio.onended = () => {
+          if (requestId === speechRequestRef.current) {
+            setIsSpeaking(false);
+            setIsPaused(false);
+            audioRef.current = null;
+
+            if (audioUrlRef.current) {
+              URL.revokeObjectURL(audioUrlRef.current);
+              audioUrlRef.current = null;
+            }
+          }
+        };
+
+        audio.onerror = () => {
+          if (requestId === speechRequestRef.current) {
+            setIsSpeaking(false);
+            setIsPaused(false);
+            setVoiceError('Audio playback failed. Please try again.');
+          }
+        };
+
+        await audio.play();
+      } catch (error) {
+        if (requestId !== speechRequestRef.current) return;
+
         setIsSpeaking(false);
-        setVoiceError('Voice playback could not start. Please try again.');
-      };
-
-      window.speechSynthesis.speak(utterance);
+        setIsPaused(false);
+        setVoiceError(
+          error instanceof Error
+            ? error.name === 'TimeoutError'
+              ? 'Voice generation took too long. Please try again.'
+              : error.message
+            : 'Voice playback could not start. Please try again.',
+        );
+      }
     },
-    [language],
+    [anonKey, language, stopSpeaking, supabaseUrl],
   );
 
-  const stopSpeaking = () => {
-    window.speechSynthesis?.cancel();
-    setIsSpeaking(false);
+  const toggleSpeechPause = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (audio.paused) {
+      void audio.play().catch(() => {
+        setVoiceError('Could not resume audio playback.');
+      });
+    } else {
+      audio.pause();
+    }
   };
 
   const startListening = () => {
@@ -1024,7 +1099,10 @@ export default function TravelAssistant({
 
           {isSpeaking && (
             <div className="tia-speaking-status">
-              <span>Speaking response...</span>
+              <span>{isPaused ? 'Voice paused' : 'Speaking response...'}</span>
+              <button type="button" onClick={toggleSpeechPause}>
+                {isPaused ? 'Resume' : 'Pause'}
+              </button>
               <button type="button" onClick={stopSpeaking}>
                 Stop
               </button>
