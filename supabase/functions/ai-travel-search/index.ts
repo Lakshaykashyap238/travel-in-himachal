@@ -122,6 +122,22 @@ async function getPhoto(placeName: string, destinationName: string) {
   }
 }
 
+interface SearchRecommendation {
+  id: string;
+  name: string;
+  slug: string;
+  category: string;
+  destination: string;
+  destinationSlug: string;
+  summary: string | null;
+  description: string | null;
+  bestTime: string | null;
+  visitDuration: string | null;
+  imagePath: string | null;
+  destinationImagePath: string | null;
+  reason: string;
+}
+
 async function generateRecommendations(
   message: string,
   history: Array<{ role: string; content: string }>,
@@ -377,7 +393,7 @@ Deno.serve(async (request) => {
     const validIds = new Set(catalogue.map((place) => place.id));
     const seen = new Set<string>();
 
-    const recommendations = Array.isArray(aiResult.recommendations)
+    const recommendations: SearchRecommendation[] = Array.isArray(aiResult.recommendations)
       ? aiResult.recommendations
           .filter((item: { id?: string }) => {
             if (
