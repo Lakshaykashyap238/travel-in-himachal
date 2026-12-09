@@ -19,6 +19,11 @@ interface SearchRecommendation {
   bestTime: string | null;
   visitDuration: string | null;
   imagePath: string | null;
+  externalPhoto: {
+    url: string;
+    title: string;
+    sourcePageUrl: string;
+  } | null;
   reason: string;
 }
 
@@ -66,20 +71,6 @@ const categoryLabels: Record<string, string> = {
   wildlife: 'Wildlife',
   town: 'Town',
   other: 'Attraction',
-};
-
-const categoryIcons: Record<string, string> = {
-  viewpoint: '🏔️',
-  temple: '🛕',
-  waterfall: '💧',
-  lake: '🏞️',
-  trek: '🥾',
-  monastery: '🏯',
-  heritage: '🏛️',
-  adventure: '🪂',
-  wildlife: '🦌',
-  town: '🏘️',
-  other: '📍',
 };
 
 function getTurnstile(): TurnstileApi | undefined {
@@ -555,9 +546,8 @@ export default function SmartSearch({
                 supabaseUrl,
               );
 
-              // Use only this attraction's own catalogue image. Never borrow
-              // a destination-wide photo or an unverified external result.
-              const imageUrl = catalogueImage;
+              // Prefer the targeted Unsplash photo, with the catalogue image as fallback.
+              const imageUrl = item.externalPhoto?.url || catalogueImage;
 
               return (
                 <article
@@ -568,21 +558,36 @@ export default function SmartSearch({
                     {imageUrl ? (
                       <img
                         src={imageUrl}
-                        alt={`${item.name}, ${item.destination}`}
+                        alt={item.externalPhoto?.title || `${item.name}, ${item.destination}`}
                         loading="lazy"
                         referrerPolicy="no-referrer"
                         onError={(event) => {
                           const image = event.currentTarget;
-                          image.style.display = 'none';
+                          if (item.externalPhoto?.url && catalogueImage && !image.dataset.catalogueFallback) {
+                            image.dataset.catalogueFallback = 'true';
+                            image.src = catalogueImage;
+                          } else {
+                            image.style.display = 'none';
+                          }
+                          const credit = image.parentElement?.querySelector<HTMLElement>('[data-photo-credit]');
+                          if (credit) credit.style.display = 'none';
                         }}
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-full items-center justify-center bg-gradient-to-br from-brand/10 to-stone/10">
-                        <span className="text-5xl">
-                          {categoryIcons[item.category] ?? '📍'}
-                        </span>
-                      </div>
+                      <div className="h-full w-full bg-gradient-to-br from-stone/10 via-white to-brand/10" />
+                    )}
+
+                    {imageUrl && item.externalPhoto?.sourcePageUrl && (
+                      <a
+                        data-photo-credit
+                        href={item.externalPhoto.sourcePageUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="absolute bottom-3 right-3 rounded-md bg-black/65 px-2 py-1 text-[10px] font-medium text-white underline underline-offset-2"
+                      >
+                        View image source
+                      </a>
                     )}
 
                     <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-ink shadow">

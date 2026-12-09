@@ -90,6 +90,87 @@ async function verifyTurnstile(token: string, ip: string, allowedHosts: string[]
     allowedHosts.includes(result.hostname);
 }
 
+const PARALLEL_API_KEY = Deno.env.get("PARALLEL_API_KEY") || "";
+
+interface ParallelImageResult {
+  title?: string;
+  image_url?: string;
+  source_page_url?: string;
+  width?: number;
+  height?: number;
+}
+
+async function getPhoto(placeName: string, destinationName: string, category: string) {
+  if (!PARALLEL_API_KEY) {
+    console.error("PARALLEL_API_KEY is not configured.");
+    return null;
+  }
+
+  try {
+    const response = await fetch("https://api.parallel.ai/v1/images/search", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": PARALLEL_API_KEY,
+      },
+      body: JSON.stringify({
+        mode: "advanced",
+        search_queries: [
+          placeName,
+          `${placeName} ${destinationName}`,
+          `${placeName} ${destinationName} Himachal Pradesh`,
+        ],
+        objective: `Find authentic photographs of the exact attraction "${placeName}" in "${destinationName}", Himachal Pradesh, India. The photo should show this named place itself. Do not return a different attraction, a generic mountain landscape, or a photo from another Himachal destination. Prefer genuine real-world photographs over illustrations, maps, collages, or promotional graphics.`,
+        advanced_settings: {
+          location: "in",
+          max_results: 10,
+        },
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!response.ok) {
+      console.error("Parallel image search failed:", response.status);
+      return null;
+    }
+
+    const result = await response.json();
+    const images: ParallelImageResult[] = Array.isArray(result.results)
+      ? result.results
+      : [];
+
+    // Keep Parallel's relevance ranking and select the first usable landscape image.
+    const image = images.find((item) => {
+      if (
+        typeof item.image_url !== "string" ||
+        !item.image_url.startsWith("https://") ||
+        typeof item.source_page_url !== "string" ||
+        !item.source_page_url.startsWith("https://")
+      ) return false;
+
+      if (typeof item.width === "number" && item.width < 600) return false;
+      if (
+        typeof item.width === "number" &&
+        typeof item.height === "number" &&
+        item.width / item.height < 1.15
+      ) return false;
+
+      return true;
+    });
+
+    if (!image?.image_url || !image.source_page_url) return null;
+
+    return {
+      url: image.image_url,
+      title: image.title || `${placeName}, ${destinationName}`,
+      sourcePageUrl: image.source_page_url,
+    };
+  } catch (error) {
+    console.error("Parallel image lookup error:", error);
+    return null;
+  }
+}
+
 interface SearchRecommendation {
   id: string;
   name: string;
@@ -102,6 +183,11 @@ interface SearchRecommendation {
   bestTime: string | null;
   visitDuration: string | null;
   imagePath: string | null;
+  externalPhoto: {
+    url: string;
+    title: string;
+    sourcePageUrl: string;
+  } | null;
   reason: string;
 }
 
@@ -395,14 +481,25 @@ Deno.serve(async (request) => {
           })
       : [];
 
-    // Return only verified, place-specific catalogue image paths.
-    // No broad Unsplash search or destination-level image fallback.
+    // Search Unsplash separately for each AI-selected attraction.
+    // Use relevance ranking, not upload date, to avoid unrelated recent photos.
+    const photos = await Promise.all(
+      recommendations.map(async (place) => ({
+        id: place.id,
+        photo: await getPhoto(place.name, place.destination, place.category),
+      })),
+    );
+    const photoMap = new Map(photos.map((item) => [item.id, item.photo]));
+    const results = recommendations.map((place) => ({
+      ...place,
+      externalPhoto: photoMap.get(place.id) || null,
+    }));
 
     return json({
       intro: typeof aiResult.intro === "string"
         ? aiResult.intro.slice(0, 1200)
         : "Here are some places to explore in Himachal Pradesh.",
-      recommendations,
+      recommendations: results,
       followUpSuggestions: Array.isArray(aiResult.followUpSuggestions)
         ? aiResult.followUpSuggestions
             .filter((item: unknown) => typeof item === "string")
