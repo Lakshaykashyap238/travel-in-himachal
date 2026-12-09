@@ -90,61 +90,75 @@ async function verifyTurnstile(token: string, ip: string, allowedHosts: string[]
     allowedHosts.includes(result.hostname);
 }
 
+const UNSPLASH_ACCESS_KEY = Deno.env.get("UNSPLASH_ACCESS_KEY") || "";
+
 async function getPhoto(placeName: string, destinationName: string) {
+  if (!UNSPLASH_ACCESS_KEY) {
+    console.error("UNSPLASH_ACCESS_KEY is not configured.");
+    return null;
+  }
+
   try {
-    const search = `${placeName} ${destinationName} Himachal Pradesh`;
+    const search = [placeName, destinationName, "Himachal Pradesh"].filter(Boolean).join(" ");
     const params = new URLSearchParams({
-      action: "query",
-      generator: "search",
-      gsrsearch: search,
-      gsrnamespace: "6",
-      gsrlimit: "5",
-      prop: "imageinfo",
-      iiprop: "url|extmetadata",
-      iiurlwidth: "1000",
-      format: "json",
-      origin: "*",
+      query: search,
+      page: "1",
+      per_page: "10",
+      order_by: "latest",
+      orientation: "landscape",
     });
 
     const response = await fetch(
-      `https://commons.wikimedia.org/w/api.php?${params.toString()}`,
+      `https://api.unsplash.com/search/photos?${params.toString()}`,
       {
         headers: {
-          "User-Agent": "TravelInHimachal/1.0 (https://travelinhimachal.in)",
+          Authorization: `Client-ID ${UNSPLASH_ACCESS_KEY}`,
+          "Accept-Version": "v1",
         },
+        signal: AbortSignal.timeout(10000),
       },
     );
 
-    if (!response.ok) return null;
-
-    const result = await response.json();
-    const pages = Object.values(result.query?.pages || {}) as Array<{
-      title?: string;
-      imageinfo?: Array<{
-        thumburl?: string;
-        descriptionurl?: string;
-        extmetadata?: Record<string, { value?: string }>;
-      }>;
-    }>;
-
-    for (const page of pages) {
-      const info = page.imageinfo?.[0];
-      if (!info?.thumburl) continue;
-
-      const metadata = info.extmetadata || {};
-
-      return {
-        url: info.thumburl,
-        sourceUrl: info.descriptionurl || null,
-        title: page.title || null,
-        license: metadata.LicenseShortName?.value || null,
-        artist: metadata.Artist?.value || null,
-        attribution: metadata.Attribution?.value || null,
-      };
+    if (!response.ok) {
+      console.error("Unsplash photo search failed:", response.status);
+      return null;
     }
 
-    return null;
-  } catch {
+    const result = await response.json();
+    const photos = Array.isArray(result.results) ? result.results : [];
+
+    // Prefer photos added to Unsplash during 2025 or later. If none are
+    // available for a specific attraction, use the newest relevant result.
+    const recentPhotos = photos.filter((photo: { created_at?: string }) =>
+      typeof photo.created_at === "string" &&
+      new Date(photo.created_at).getUTCFullYear() >= 2025
+    );
+    const photo = recentPhotos[0] || photos[0];
+
+    if (!photo?.urls?.regular || !photo?.user?.name) return null;
+
+    const withReferral = (value: string) => {
+      try {
+        const url = new URL(value);
+        url.searchParams.set("utm_source", "travel_in_himachal");
+        url.searchParams.set("utm_medium", "referral");
+        return url.toString();
+      } catch {
+        return value;
+      }
+    };
+
+    return {
+      url: photo.urls.regular,
+      photographer: photo.user.name,
+      photographerUrl: photo.user.links?.html
+        ? withReferral(photo.user.links.html)
+        : "https://unsplash.com/?utm_source=travel_in_himachal&utm_medium=referral",
+      unsplashUrl: "https://unsplash.com/?utm_source=travel_in_himachal&utm_medium=referral",
+      photoDate: photo.created_at || null,
+    };
+  } catch (error) {
+    console.error("Unsplash photo lookup error:", error);
     return null;
   }
 }
