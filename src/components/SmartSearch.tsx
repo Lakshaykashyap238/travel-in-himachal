@@ -23,11 +23,10 @@ interface SearchRecommendation {
   reason: string;
   externalPhoto: {
     url: string;
-    sourceUrl: string | null;
-    title: string | null;
-    license: string | null;
-    artist: string | null;
-    attribution: string | null;
+    photographer: string;
+    photographerUrl: string;
+    unsplashUrl: string;
+    photoDate: string | null;
   } | null;
 }
 
@@ -115,18 +114,6 @@ function getImageUrl(
   return null;
 }
 
-function cleanMetadata(value: string | null): string {
-  if (!value) return '';
-
-  return value
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 export default function SmartSearch({
   initialQuery,
@@ -686,25 +673,25 @@ export default function SmartSearch({
                     {isExternalImage && item.externalPhoto && (
                       <div className="mt-3 border-t border-black/10 pt-2">
                         <p className="text-[11px] leading-relaxed text-stone">
-                          Photo:{' '}
-                          {cleanMetadata(item.externalPhoto.artist) ||
-                            cleanMetadata(item.externalPhoto.attribution) ||
-                            'Wikimedia Commons'}
-                          {item.externalPhoto.license
-                            ? ` · ${item.externalPhoto.license}`
-                            : ''}
-                        </p>
-
-                        {item.externalPhoto.sourceUrl && (
+                          Photo by{' '}
                           <a
-                            href={item.externalPhoto.sourceUrl}
+                            href={item.externalPhoto.photographerUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="mt-1 inline-block text-[11px] font-medium text-brand hover:underline"
+                            className="font-medium text-brand hover:underline"
                           >
-                            View original photo and licence
+                            {item.externalPhoto.photographer}
                           </a>
-                        )}
+                          {' '}on{' '}
+                          <a
+                            href={item.externalPhoto.unsplashUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-medium text-brand hover:underline"
+                          >
+                            Unsplash
+                          </a>
+                        </p>
                       </div>
                     )}
                   </div>
