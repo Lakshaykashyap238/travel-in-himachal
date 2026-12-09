@@ -102,7 +102,6 @@ interface SearchRecommendation {
   bestTime: string | null;
   visitDuration: string | null;
   imagePath: string | null;
-  destinationImagePath: string | null;
   reason: string;
 }
 
@@ -350,8 +349,6 @@ Deno.serve(async (request) => {
       ...place,
       destination_name: destinationMap.get(place.destination_id)?.name || "",
       destination_slug: destinationMap.get(place.destination_id)?.slug || "",
-      destination_image_path:
-        destinationMap.get(place.destination_id)?.image_path || null,
     }));
 
     const aiResult = await generateRecommendations(
@@ -391,7 +388,7 @@ Deno.serve(async (request) => {
               bestTime: place.best_time,
               visitDuration: place.visit_duration,
               imagePath: place.image_path,
-                        reason: typeof item.reason === "string"
+              reason: typeof item.reason === "string"
                 ? item.reason.slice(0, 500)
                 : "",
             };
@@ -405,7 +402,7 @@ Deno.serve(async (request) => {
       intro: typeof aiResult.intro === "string"
         ? aiResult.intro.slice(0, 1200)
         : "Here are some places to explore in Himachal Pradesh.",
-      recommendations: results,
+      recommendations,
       followUpSuggestions: Array.isArray(aiResult.followUpSuggestions)
         ? aiResult.followUpSuggestions
             .filter((item: unknown) => typeof item === "string")
