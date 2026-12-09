@@ -581,11 +581,16 @@ export default function SmartSearch({
 
               const externalImage = item.externalPhoto?.url || null;
 
-              const imageUrl =
-                catalogueImage || externalImage || destinationImage;
+              // Prefer the automatically fetched online photo, then fall back
+              // to the place and destination images stored in the catalogue.
+              const imageCandidates = [
+                externalImage,
+                catalogueImage,
+                destinationImage,
+              ].filter((value): value is string => Boolean(value));
 
-              const isExternalImage =
-                !catalogueImage && Boolean(externalImage);
+              const imageUrl = imageCandidates[0] || null;
+              const isExternalImage = imageUrl === externalImage && Boolean(externalImage);
 
               return (
                 <article
@@ -601,14 +606,12 @@ export default function SmartSearch({
                         referrerPolicy="no-referrer"
                         onError={(event) => {
                           const image = event.currentTarget;
+                          const currentIndex = Number(image.dataset.fallbackIndex || '0');
+                          const nextIndex = currentIndex + 1;
 
-                          if (
-                            image.dataset.fallbackUsed !== 'true' &&
-                            destinationImage &&
-                            image.src !== destinationImage
-                          ) {
-                            image.dataset.fallbackUsed = 'true';
-                            image.src = destinationImage;
+                          if (nextIndex < imageCandidates.length) {
+                            image.dataset.fallbackIndex = String(nextIndex);
+                            image.src = imageCandidates[nextIndex];
                           } else {
                             image.style.display = 'none';
                           }
