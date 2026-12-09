@@ -1,4 +1,3 @@
-
 name: CI
 
 on:
@@ -89,6 +88,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      # Deno 2 uses the repository's node_modules directory to resolve
+      # npm packages imported by Edge Functions.
+      - name: Install root npm dependencies
+        run: npm ci
+        working-directory: ${{ github.workspace }}
+
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
@@ -96,5 +106,18 @@ jobs:
       - name: Type check Edge Function
         run: deno check index.ts
 
-      - name: Run Edge Function tests
-        run: deno test
+      # Some functions do not yet have Deno test files. Run tests when
+      # *_test.ts or *.test.ts files exist; don't fail just because none exist.
+      - name: Run Edge Function tests when present
+        shell: bash
+        run: |
+          mapfile -t test_files < <(
+            find . -type f \\( -name '*_test.ts' -o -name '*.test.ts' \\) \\
+              -not -path './node_modules/*' | sort
+          )
+
+          if (( ${#test_files[@]} > 0 )); then
+            deno test "${test_files[@]}"
+          else
+            echo "No Deno test files found for ${{ matrix.fn }}; skipping this test step."
+          fi
