@@ -90,6 +90,105 @@ async function verifyTurnstile(token: string, ip: string, allowedHosts: string[]
     allowedHosts.includes(result.hostname);
 }
 
+const UNSPLASH_ACCESS_KEY = Deno.env.get("UNSPLASH_ACCESS_KEY") || "";
+
+async function getPhoto(placeName: string, destinationName: string, category: string) {
+  if (!UNSPLASH_ACCESS_KEY) {
+    console.error("UNSPLASH_ACCESS_KEY is not configured.");
+    return null;
+  }
+
+  try {
+    const searchTerms = [
+      placeName,
+      destinationName,
+      category,
+      "Himachal Pradesh",
+    ].filter((value, index, values) =>
+      Boolean(value) && values.findIndex((item) =>
+        item.toLowerCase() === value.toLowerCase()
+      ) === index
+    );
+
+    const params = new URLSearchParams({
+      query: searchTerms.join(" "),
+      page: "1",
+      per_page: "10",
+      order_by: "relevant",
+      orientation: "landscape",
+    });
+
+    const response = await fetch(
+      `https://api.unsplash.com/search/photos?${params.toString()}`,
+      {
+        headers: {
+          Authorization: `Client-ID ${UNSPLASH_ACCESS_KEY}`,
+          "Accept-Version": "v1",
+        },
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+
+    if (!response.ok) {
+      console.error("Unsplash photo search failed:", response.status);
+      return null;
+    }
+
+    const result = await response.json();
+    const photos = Array.isArray(result.results) ? result.results : [];
+
+    if (!photos.length) return null;
+
+    // Unsplash's relevance-ranked first result is preferred. If photo metadata
+    // explicitly mentions the attraction or destination, prioritize that match.
+    const placeWords = placeName.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2);
+    const destinationWords = destinationName.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2);
+
+    const scorePhoto = (photo: Record<string, any>) => {
+      const metadata = [
+        photo.alt_description,
+        photo.description,
+        ...(Array.isArray(photo.tags) ? photo.tags.map((tag: { title?: string }) => tag.title || "") : []),
+        photo.location?.name,
+        photo.location?.city,
+        photo.location?.country,
+      ].filter(Boolean).join(" ").toLowerCase();
+
+      const placeScore = placeWords.filter((word) => metadata.includes(word)).length * 5;
+      const destinationScore = destinationWords.filter((word) => metadata.includes(word)).length * 2;
+      return placeScore + destinationScore;
+    };
+
+    const photo = [...photos].sort((a, b) => scorePhoto(b) - scorePhoto(a))[0];
+
+    if (!photo?.urls?.regular || !photo?.user?.name) return null;
+
+    const withReferral = (value: string) => {
+      try {
+        const url = new URL(value);
+        url.searchParams.set("utm_source", "travel_in_himachal");
+        url.searchParams.set("utm_medium", "referral");
+        return url.toString();
+      } catch {
+        return value;
+      }
+    };
+
+    return {
+      url: photo.urls.regular,
+      photographer: photo.user.name,
+      photographerUrl: photo.user.links?.html
+        ? withReferral(photo.user.links.html)
+        : "https://unsplash.com/?utm_source=travel_in_himachal&utm_medium=referral",
+      unsplashUrl: "https://unsplash.com/?utm_source=travel_in_himachal&utm_medium=referral",
+      photoDescription: photo.alt_description || photo.description || null,
+    };
+  } catch (error) {
+    console.error("Unsplash photo lookup error:", error);
+    return null;
+  }
+}
+
 interface SearchRecommendation {
   id: string;
   name: string;
@@ -102,6 +201,13 @@ interface SearchRecommendation {
   bestTime: string | null;
   visitDuration: string | null;
   imagePath: string | null;
+  externalPhoto: {
+    url: string;
+    photographer: string;
+    photographerUrl: string;
+    unsplashUrl: string;
+    photoDescription: string | null;
+  } | null;
   reason: string;
 }
 
@@ -395,14 +501,24 @@ Deno.serve(async (request) => {
           })
       : [];
 
-    // Return only verified, place-specific catalogue image paths.
-    // No broad Unsplash search or destination-level image fallback.
+    // Fetch a separately targeted, relevance-ranked photo for each AI-selected place.
+    const photos = await Promise.all(
+      recommendations.map(async (place) => ({
+        id: place.id,
+        photo: await getPhoto(place.name, place.destination, place.category),
+      })),
+    );
+    const photoMap = new Map(photos.map((item) => [item.id, item.photo]));
+    const results = recommendations.map((place) => ({
+      ...place,
+      externalPhoto: photoMap.get(place.id) || null,
+    }));
 
     return json({
       intro: typeof aiResult.intro === "string"
         ? aiResult.intro.slice(0, 1200)
         : "Here are some places to explore in Himachal Pradesh.",
-      recommendations,
+      recommendations: results,
       followUpSuggestions: Array.isArray(aiResult.followUpSuggestions)
         ? aiResult.followUpSuggestions
             .filter((item: unknown) => typeof item === "string")
