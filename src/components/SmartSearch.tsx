@@ -44,7 +44,8 @@ interface Props {
 
 interface TurnstileOptions {
   sitekey: string;
-  size: 'invisible';
+  size: 'normal';
+  appearance: 'execute';
   action: string;
   callback: (token: string) => void;
   'expired-callback'?: () => void;
@@ -196,7 +197,8 @@ export default function SmartSearch({
       try {
         const widgetId = turnstile.render(container, {
           sitekey: turnstileSiteKey,
-          size: 'invisible',
+          size: 'normal',
+          appearance: 'execute',
           action: 'ai_assistant',
 
           callback: (token: string) => {
