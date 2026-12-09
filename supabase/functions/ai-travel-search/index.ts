@@ -458,12 +458,12 @@ Deno.serve(async (request) => {
           })
       : [];
 
+    // Always fetch an online photo as a fallback. Catalogue paths can exist
+    // in the database while the underlying image is missing or inaccessible.
     const photos = await Promise.all(
       recommendations.map(async (place) => ({
         id: place.id,
-        photo: place.imagePath
-          ? null
-          : await getPhoto(place.name, place.destination),
+        photo: await getPhoto(place.name, place.destination),
       })),
     );
 
