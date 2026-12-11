@@ -41,7 +41,7 @@ interface Props {
 
 interface TurnstileOptions {
   sitekey: string;
-  size: 'normal';
+  size: 'invisible';
   appearance: 'execute';
   action: string;
   callback: (token: string) => void;
@@ -180,7 +180,7 @@ export default function SmartSearch({
       try {
         const widgetId = turnstile.render(container, {
           sitekey: turnstileSiteKey,
-          size: 'normal',
+          size: 'invisible',
           appearance: 'execute',
           action: 'ai_assistant',
 
@@ -466,7 +466,7 @@ export default function SmartSearch({
       <div
         ref={turnstileContainerRef}
         aria-hidden="true"
-        className="hidden"
+        className="absolute h-px w-px overflow-hidden opacity-0 pointer-events-none"
       />
 
       {loading && (
