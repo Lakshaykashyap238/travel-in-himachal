@@ -313,7 +313,7 @@ export default function TravelAssistant({
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
-  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
   const [voiceError, setVoiceError] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
