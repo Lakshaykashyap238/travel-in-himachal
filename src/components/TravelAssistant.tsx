@@ -258,7 +258,7 @@ function loadTurnstile(): Promise<void> {
   return new Promise((resolve, reject) => {
     const existingScript =
       document.querySelector<HTMLScriptElement>(
-        'script[data-travel-turnstile]',
+        'script[src*="challenges.cloudflare.com/turnstile/v0/api.js"]',
       );
 
     if (existingScript) {
@@ -313,7 +313,7 @@ export default function TravelAssistant({
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
-  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [autoSpeak, setAutoSpeak] = useState(false);
   const [voiceError, setVoiceError] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
