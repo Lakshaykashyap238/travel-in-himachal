@@ -78,7 +78,7 @@ async function verifyTurnstile(token: string, ip: string, allowedHosts: string[]
 
   const response = await fetch(
     "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-    { method: "POST", body: form },
+    { method: "POST", body: form, signal: AbortSignal.timeout(8000) },
   );
 
   if (!response.ok) return false;
@@ -126,7 +126,7 @@ async function getPhoto(placeName: string, destinationName: string, category: st
           max_results: 10,
         },
       }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(9000),
     });
 
     if (!response.ok) {
@@ -269,10 +269,12 @@ ${JSON.stringify(catalogue)}
           responseMimeType: "application/json",
         },
       }),
+      signal: AbortSignal.timeout(30000),
     },
   );
 
   if (!response.ok) {
+    console.error("Gemini travel search failed:", response.status);
     throw new Error("AI provider request failed");
   }
 

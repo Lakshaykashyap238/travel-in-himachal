@@ -258,7 +258,7 @@ function loadTurnstile(): Promise<void> {
   return new Promise((resolve, reject) => {
     const existingScript =
       document.querySelector<HTMLScriptElement>(
-        'script[data-travel-turnstile]',
+        'script[src*="challenges.cloudflare.com/turnstile/v0/api.js"]',
       );
 
     if (existingScript) {

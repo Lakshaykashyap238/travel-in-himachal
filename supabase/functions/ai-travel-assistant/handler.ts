@@ -246,6 +246,27 @@ export function createHandler(deps: HandlerDependencies) {
       );
     }
 
+    let botVerified = false;
+
+    try {
+      botVerified = await deps.verifyBotCheck(
+        parsed.data.turnstileToken,
+        ip,
+      );
+    } catch (error) {
+      log('AI assistant bot verification failed', error);
+    }
+
+    if (!botVerified) {
+      return jsonResponse(
+        { error: 'bot_check_failed' },
+        403,
+        origin,
+        deps.allowedOrigins,
+      );
+    }
+
+    // Only verified requests consume the visitor's AI message quota.
     let allowed: boolean;
 
     try {
@@ -266,26 +287,6 @@ export function createHandler(deps: HandlerDependencies) {
       return jsonResponse(
         { error: 'rate_limited' },
         429,
-        origin,
-        deps.allowedOrigins,
-      );
-    }
-
-    let botVerified = false;
-
-    try {
-      botVerified = await deps.verifyBotCheck(
-        parsed.data.turnstileToken,
-        ip,
-      );
-    } catch (error) {
-      log('AI assistant bot verification failed', error);
-    }
-
-    if (!botVerified) {
-      return jsonResponse(
-        { error: 'bot_check_failed' },
-        403,
         origin,
         deps.allowedOrigins,
       );
